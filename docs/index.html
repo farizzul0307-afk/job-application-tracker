@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Job application tracker</title>
+<style>
+:root{--bg:#fafaf8;--fg:#1d1d1b;--muted:#6b6b66;--card:#fff;--line:#e4e3dd;--acc:#0072B2}
+@media (prefers-color-scheme:dark){:root{--bg:#141413;--fg:#ecebe6;--muted:#9a9990;--card:#1e1e1c;--line:#33332f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:1050px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:1.5rem;margin:.2rem 0}.lead{color:var(--muted);margin:.2rem 0 1rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin:12px 0}
+form{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;align-items:end}
+label{display:flex;flex-direction:column;font-size:.8rem;color:var(--muted);gap:4px}
+input,select,button{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px}
+button{cursor:pointer}button.primary{background:var(--acc);color:#fff;border-color:var(--acc)}
+.kpis{display:flex;flex-wrap:wrap;gap:20px}.kpi b{display:block;font-size:1.4rem}.kpi span{color:var(--muted);font-size:.8rem}
+table{border-collapse:collapse;width:100%;font-size:.85rem}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{cursor:pointer;white-space:nowrap}
+td select{padding:2px}
+.note{color:var(--muted);font-size:.8rem}
+.bar{display:flex;height:14px;border-radius:7px;overflow:hidden;margin:8px 0;background:var(--line)}
+.bar i{display:block}
+.tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+</style>
+</head>
+<body>
+<main>
+<h1>Job application tracker</h1>
+<p class="lead">Keep track of where you applied and what happened. Data is saved only in this browser (local storage). Nothing is sent anywhere. Export to CSV to back it up.</p>
+
+<div class="card">
+<form id="f">
+  <label>Company<input id="company" required></label>
+  <label>Job title<input id="title" required></label>
+  <label>Site<select id="site"><option>JobStreet</option><option>Indeed</option><option>LinkedIn</option><option>MauKerja</option><option>Hiredly</option><option>Company website</option><option>Other</option></select></label>
+  <label>Date applied<input id="date" type="date" required></label>
+  <label>Link (optional)<input id="url" type="url" placeholder="https://"></label>
+  <label>Salary (RM, optional)<input id="salary" inputmode="numeric" placeholder="4000"></label>
+  <label>&nbsp;<button class="primary">Add application</button></label>
+</form>
+</div>
+
+<div class="card"><div class="kpis" id="kpis"></div><div class="bar" id="bar"></div><div class="note" id="legend"></div></div>
+
+<div class="card">
+<div class="tools">
+  <label>Filter status<select id="flt"><option value="">All</option></select></label>
+  <label>Search<input id="q" placeholder="company or title"></label>
+  <span style="flex:1"></span>
+  <button id="exp">Export CSV</button>
+  <label style="flex-direction:row;align-items:center;gap:6px">Import CSV<input id="imp" type="file" accept=".csv"></label>
+  <button id="clr">Delete all</button>
+</div>
+<div style="overflow-x:auto;margin-top:8px"><table><thead><tr id="head"></tr></thead><tbody id="rows"></tbody></table></div>
+<p class="note" id="empty"></p>
+</div>
+<p class="note">Tip: follow up about 7 days after applying if you have heard nothing. Rows applied more than 7 days ago with status "Applied" are marked "follow up".</p>
+</main>
+<script>
+const STATUS=["Applied","Screening","Interview","Offer","Rejected","Withdrawn"];
+const COL={Applied:"#999",Screening:"#E69F00",Interview:"#0072B2",Offer:"#009E73",Rejected:"#D55E00",Withdrawn:"#6b6b66"};
+const KEY="job-tracker-v1";
+function load(){try{return JSON.parse(localStorage.getItem(KEY)||"[]")}catch(e){return mem}}
+let mem=[];function save(a){mem=a;try{localStorage.setItem(KEY,JSON.stringify(a))}catch(e){}}
+let rows=load();mem=rows;let sort={k:"date",d:-1};
+const $=id=>document.getElementById(id);
+const COLS=[["company","Company"],["title","Title"],["site","Site"],["date","Applied"],["status","Status"],["salary","Salary (RM)"],["note","Note"],["_f",""]];
+const daysAgo=d=>Math.floor((Date.now()-new Date(d+"T00:00:00").getTime())/864e5);
+function esc(s){return String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
+function render(){
+  $("head").innerHTML=COLS.map(([k,l])=>`<th data-k="${k}">${l}${sort.k===k?(sort.d>0?" ▲":" ▼"):""}</th>`).join("");
+  $("head").querySelectorAll("th").forEach(th=>th.onclick=()=>{const k=th.dataset.k;if(k==="_f")return;sort=sort.k===k?{k,d:-sort.d}:{k,d:1};render()});
+  const f=$("flt").value,q=$("q").value.toLowerCase();
+  let v=rows.map((r,i)=>({...r,i})).filter(r=>(!f||r.status===f)&&(!q||(r.company+" "+r.title).toLowerCase().includes(q)));
+  v.sort((a,b)=>{const x=a[sort.k]??"",y=b[sort.k]??"";return (x>y?1:x<y?-1:0)*sort.d});
+  $("rows").innerHTML=v.map(r=>`<tr><td>${r.url?`<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.company)}</a>`:esc(r.company)}</td><td>${esc(r.title)}</td><td>${esc(r.site)}</td><td>${esc(r.date)}</td>
+  <td><select data-i="${r.i}" class="st">${STATUS.map(s=>`<option${s===r.status?" selected":""}>${s}</option>`).join("")}</select></td>
+  <td>${esc(r.salary)}</td><td><input data-i="${r.i}" class="nt" value="${esc(r.note)}" placeholder="note"></td>
+  <td>${r.status==="Applied"&&daysAgo(r.date)>7?'<b style="color:#D55E00">follow up</b>':""} <button data-i="${r.i}" class="del" title="Delete">✕</button></td></tr>`).join("");
+  $("rows").querySelectorAll(".st").forEach(s=>s.onchange=()=>{rows[s.dataset.i].status=s.value;save(rows);render()});
+  $("rows").querySelectorAll(".nt").forEach(s=>s.onchange=()=>{rows[s.dataset.i].note=s.value;save(rows)});
+  $("rows").querySelectorAll(".del").forEach(b=>b.onclick=()=>{rows.splice(+b.dataset.i,1);save(rows);render()});
+  $("empty").textContent=rows.length?"":"No applications yet. Add your first one above.";
+  const n=rows.length,c={};STATUS.forEach(s=>c[s]=rows.filter(r=>r.status===s).length);
+  const resp=n?Math.round(100*(n-c.Applied)/n):0;
+  $("kpis").innerHTML=`<div class="kpi"><b>${n}</b><span>applications</span></div><div class="kpi"><b>${c.Screening+c.Interview+c.Offer}</b><span>in progress or offered</span></div><div class="kpi"><b>${resp}%</b><span>got any reply (status not "Applied")</span></div><div class="kpi"><b>${rows.filter(r=>r.status==="Applied"&&daysAgo(r.date)>7).length}</b><span>to follow up</span></div>`;
+  $("bar").innerHTML=n?STATUS.map(s=>`<i title="${s}: ${c[s]}" style="width:${100*c[s]/n}%;background:${COL[s]}"></i>`).join(""):"";
+  $("legend").innerHTML=n?STATUS.map(s=>`<span style="color:${COL[s]}">■</span> ${s} ${c[s]}`).join(" &nbsp; "):"";
+}
+$("flt").innerHTML='<option value="">All</option>'+STATUS.map(s=>`<option>${s}</option>`).join("");
+$("date").value=new Date().toISOString().slice(0,10);
+$("f").onsubmit=e=>{e.preventDefault();rows.push({company:$("company").value.trim(),title:$("title").value.trim(),site:$("site").value,date:$("date").value,url:$("url").value.trim(),salary:$("salary").value.trim(),status:"Applied",note:""});save(rows);$("company").value=$("title").value=$("url").value=$("salary").value="";render()};
+$("flt").onchange=$("q").oninput=render;
+function csvCell(s){s=String(s??"");if(/^[=+\-@\t\r]/.test(s))s="'"+s;return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}
+const FIELDS=["company","title","site","date","status","salary","url","note"];
+$("exp").onclick=()=>{const t=[FIELDS.join(",")].concat(rows.map(r=>FIELDS.map(k=>csvCell(r[k])).join(","))).join("\n");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([t],{type:"text/csv"}));a.download="applications.csv";a.click()};
+function parseCSV(t){const out=[];let r=[],c="",q=false;for(let i=0;i<t.length;i++){const ch=t[i];if(q){if(ch=='"'){if(t[i+1]=='"'){c+='"';i++}else q=false}else c+=ch}else if(ch=='"')q=true;else if(ch==","){r.push(c);c=""}else if(ch=="\n"||ch=="\r"){if(ch=="\r"&&t[i+1]=="\n")i++;r.push(c);c="";out.push(r);r=[]}else c+=ch}if(c||r.length){r.push(c);out.push(r)}return out.filter(x=>x.some(Boolean))}
+$("imp").onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{const p=parseCSV(t),h=p.shift();if(!h||h.indexOf("company")<0){alert("Not a file exported from this page.");return}
+  p.forEach(x=>{const o={};h.forEach((k,i)=>o[k]=(x[i]||"").replace(/^'(?=[=+\-@])/,""));if(!STATUS.includes(o.status))o.status="Applied";rows.push(o)});save(rows);render()})};
+$("clr").onclick=()=>{if(rows.length&&confirm("Delete all "+rows.length+" applications from this browser?")){rows=[];save(rows);render()}};
+render();
+</script>
+</body>
+</html>
